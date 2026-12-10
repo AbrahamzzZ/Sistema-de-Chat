@@ -31,10 +31,63 @@ function updateComposerState() {
     }
 }
 
-export function setComposerEnabled(enabled) {
-    input.disabled = !enabled;
-    input.placeholder = enabled ? PLACEHOLDER : 'Sin conexión…';
+let isConnected = true;
+let mutedUntil = 0;
+let muteTimer = null;
+
+function refreshInputState() {
+    const remainingMs = mutedUntil - Date.now();
+    const isMuted = remainingMs > 0;
+
+    input.disabled = !isConnected || isMuted;
+    form.classList.toggle('is-muted', isConnected && isMuted);
+
+    if (!isConnected) input.placeholder = 'Sin conexión…';
+    else if (isMuted) input.placeholder = `Escritura bloqueada por lenguaje ofensivo (${Math.ceil(remainingMs / 1000)} s)`;
+    else input.placeholder = PLACEHOLDER;
+
     updateComposerState();
+}
+
+export function setComposerEnabled(enabled) {
+    isConnected = enabled;
+    refreshInputState();
+}
+
+export function isMuted() {
+    return mutedUntil > Date.now();
+}
+
+/**
+ * Desactiva la escritura durante `ms` con una cuenta atrás.
+ * @param {number} ms
+ * @param {() => void} [onEnd] se llama cuando termina el silencio
+ */
+export function setMuted(ms, onEnd) {
+    clearInterval(muteTimer);
+    mutedUntil = Date.now() + ms;
+    stopTyping();
+    refreshInputState();
+
+    muteTimer = setInterval(() => {
+        if (Date.now() < mutedUntil) {
+            refreshInputState();
+            return;
+        }
+        clearInterval(muteTimer);
+        muteTimer = null;
+        mutedUntil = 0;
+        refreshInputState();
+        if (isConnected) input.focus();
+        onEnd?.();
+    }, 1000);
+}
+
+function clearMute() {
+    clearInterval(muteTimer);
+    muteTimer = null;
+    mutedUntil = 0;
+    refreshInputState();
 }
 
 function insertAtCursor(text) {
@@ -212,6 +265,7 @@ export function resetComposer() {
     closeEmojiPicker();
     closeMentionMenu();
     resetTyping();
+    clearMute();
     input.value = '';
     updateComposerState();
 }
