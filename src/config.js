@@ -15,5 +15,12 @@ export const config = Object.freeze({
     messageRateLimit: { max: 5, windowMs: 5 * 1000 },
     // Eventos ligeros ("escribiendo", actividad): 30 cada 10 segundos
     signalRateLimit: { max: 30, windowMs: 10 * 1000 },
-    rateLimitCleanupMs: 60 * 1000
+    rateLimitCleanupMs: 60 * 1000,
+
+    // Lenguaje ofensivo: 3 avisos en 10 minutos = silenciado 1 minuto
+    moderation: {
+        maxStrikes: 3,
+        strikeWindowMs: 10 * 60 * 1000,
+        muteDurationMs: 60 * 1000
+    }
 });
