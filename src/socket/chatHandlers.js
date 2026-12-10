@@ -2,16 +2,25 @@ import { EVENTS } from '../../shared/events.js';
 import { validateUsername, validateMessage } from '../../shared/validation.js';
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
-import { filterBadWords } from '../utils/profanityFilter.js';
+import { moderateText } from '../utils/profanityFilter.js';
 import { createUserStore } from '../services/userStore.js';
 import { createMessageHistory } from '../services/messageHistory.js';
 import { createRateLimiter } from '../services/rateLimiter.js';
+import { createModeration } from '../services/moderation.js';
+
+function formatDuration(ms) {
+    const seconds = Math.ceil(ms / 1000);
+    if (seconds < 60) return `${seconds} segundos`;
+    const minutes = Math.ceil(seconds / 60);
+    return minutes === 1 ? '1 minuto' : `${minutes} minutos`;
+}
 
 export function registerChatHandlers(io) {
     const userStore = createUserStore({ inactiveTimeoutMs: config.inactiveTimeoutMs });
     const history = createMessageHistory(config.historyLimit);
     const messageLimiter = createRateLimiter(config.messageRateLimit);
     const signalLimiter = createRateLimiter(config.signalRateLimit);
+    const moderation = createModeration(config.moderation);
 
     function broadcastUsersList() {
         io.emit(EVENTS.USERS_LIST, userStore.snapshot());
@@ -58,6 +67,11 @@ export function registerChatHandlers(io) {
 
             socket.emit(EVENTS.AUTH_SUCCESS, username);
             socket.emit(EVENTS.CHAT_HISTORY, history.getAll());
+
+            // Si salió y volvió a entrar estando silenciado, el silencio continúa
+            const mutedForMs = moderation.remainingMuteMs(username);
+            if (mutedForMs > 0) socket.emit(EVENTS.MODERATION, { status: 'muted', mutedForMs });
+
             broadcastUsersList();
             socket.broadcast.emit(EVENTS.SYSTEM_MESSAGE, `✨ ${username} se unió al chat`);
         });
@@ -70,6 +84,7 @@ export function registerChatHandlers(io) {
 
         on(EVENTS.TYPING, (isTyping) => {
             if (!currentUsername() || typeof isTyping !== 'boolean') return;
+            if (isTyping && moderation.remainingMuteMs(currentUsername()) > 0) return;
             if (!signalLimiter.tryConsume(socket.id)) return;
             socket.broadcast.emit(EVENTS.TYPING, { user: currentUsername(), isTyping });
         });
@@ -78,6 +93,12 @@ export function registerChatHandlers(io) {
             const username = currentUsername();
             if (!username) {
                 socket.emit(EVENTS.SYSTEM_MESSAGE, 'Debes identificarte para enviar mensajes');
+                return;
+            }
+
+            const remainingMuteMs = moderation.remainingMuteMs(username);
+            if (remainingMuteMs > 0) {
+                socket.emit(EVENTS.MODERATION, { status: 'muted', mutedForMs: remainingMuteMs });
                 return;
             }
 
@@ -92,9 +113,10 @@ export function registerChatHandlers(io) {
                 return;
             }
 
+            const moderated = moderateText(result.value);
             const message = {
                 user: username,
-                text: filterBadWords(result.value),
+                text: moderated.text,
                 timestamp: Date.now()
             };
 
@@ -106,6 +128,22 @@ export function registerChatHandlers(io) {
             history.add(message);
             socket.broadcast.emit(EVENTS.TYPING, { user: username, isTyping: false });
             io.emit(EVENTS.CHAT_MESSAGE, message);
+
+            // El mensaje se envía censurado, pero suma un aviso
+            if (moderated.hasProfanity) {
+                const { strikes, maxStrikes, mutedForMs } = moderation.addStrike(username);
+
+                if (mutedForMs > 0) {
+                    logger.info(`🔇 Silencio de ${formatDuration(mutedForMs)} por lenguaje ofensivo: ${username}`);
+                    socket.emit(EVENTS.MODERATION, { status: 'muted', mutedForMs });
+                    socket.broadcast.emit(
+                        EVENTS.SYSTEM_MESSAGE,
+                        `🔇 ${username} no podrá escribir durante ${formatDuration(mutedForMs)} por lenguaje ofensivo`
+                    );
+                } else {
+                    socket.emit(EVENTS.MODERATION, { status: 'warning', strikes, maxStrikes });
+                }
+            }
         });
 
         socket.on('disconnect', () => {
@@ -132,5 +170,6 @@ export function registerChatHandlers(io) {
     setInterval(() => {
         messageLimiter.cleanup();
         signalLimiter.cleanup();
+        moderation.cleanup();
     }, config.rateLimitCleanupMs);
 }
