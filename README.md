@@ -56,27 +56,43 @@ http://localhost:3000
 
 ```text
 Sistema-de-Chat/
-├── public/
+├── server.js                  # Arranque: Express + Socket.IO
+├── shared/                    # Código usado por el servidor y el navegador
+│   ├── events.js              # Nombres de los eventos y contrato de datos
+│   ├── limits.js              # Límites (longitud de nombre y mensaje)
+│   └── validation.js          # Validación de nombres y mensajes
+├── src/                       # Servidor
+│   ├── config.js              # Puerto, tiempos y límites de envío
+│   ├── socket/
+│   │   └── chatHandlers.js    # Manejadores de los eventos del chat
+│   ├── services/
+│   │   ├── userStore.js       # Usuarios conectados y su actividad
+│   │   ├── messageHistory.js  # Últimos mensajes en memoria
+│   │   └── rateLimiter.js     # Limitador de envíos
+│   └── utils/
+│       ├── logger.js          # Registro con marca de tiempo
+│       └── profanityFilter.js # Filtro de palabras ofensivas
+├── public/                    # Cliente
+│   ├── index.html
 │   ├── style.css
-│   ├── chat.js
-│   └── index.html
-├── server.js
+│   └── js/
+│       ├── main.js            # Punto de entrada
+│       ├── connection.js      # Conexión, reconexión y eventos entrantes
+│       ├── messages.js        # Mensajes, fechas, menciones y desplazamiento
+│       ├── composer.js        # Barra de escritura, emojis, menciones, "escribiendo"
+│       ├── users.js           # Panel de usuarios
+│       ├── screens.js         # Pantallas de login y chat
+│       ├── notifications.js   # Sonido y contador en el título
+│       ├── theme.js           # Modo claro / oscuro
+│       ├── dom.js             # Referencias al DOM y utilidades
+│       └── state.js           # Estado compartido de la sesión
 ├── package.json
 ├── .gitignore
 └── README.md
 ```
 
-### Descripción de Archivos
-
-| Archivo/Carpeta        | Descripción                    |
-| ---------------------- | ------------------------------ |
-| `public/style.css`    | Estilos de la interfaz         |
-| `public/chat.js`      | Lógica del cliente             |
-| `public/index.html`   | Página principal               |
-| `server.js`            | Servidor Node.js con Socket.IO |
-| `package.json`         | Dependencias y scripts         |
-| `.gitignore`           | Archivos ignorados por Git     |
-| `README.md`            | Documentación del proyecto     |
+La carpeta `shared/` se sirve en `/shared`, de modo que el navegador importa
+los mismos nombres de eventos y la misma validación que usa el servidor.
 
 ## Cómo Usar el Chat
 
