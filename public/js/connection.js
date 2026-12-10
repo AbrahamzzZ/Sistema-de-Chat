@@ -3,7 +3,7 @@ import { els } from './dom.js';
 import { state } from './state.js';
 import { addMessage, addSystemMessage, clearMessages, renderHistory } from './messages.js';
 import { updateUsersList } from './users.js';
-import { setComposerEnabled, setUserTyping, pruneTypingUsers, resetTyping, stopTyping } from './composer.js';
+import { setComposerEnabled, setUserTyping, pruneTypingUsers, resetTyping, stopTyping, setMuted, isMuted } from './composer.js';
 import { unlockAudio } from './notifications.js';
 import { showChatScreen, showLoginError, showLoginWithError, setLoginLoading, resetChatState } from './screens.js';
 
@@ -109,6 +109,22 @@ export function connectToChat(username) {
 
     socket.on(EVENTS.TYPING, ({ user, isTyping }) => {
         if (user && user !== state.currentUser) setUserTyping(user, isTyping);
+    });
+
+    socket.on(EVENTS.MODERATION, (data) => {
+        if (data?.status === 'warning') {
+            addSystemMessage(
+                `Aviso ${data.strikes} de ${data.maxStrikes}: evita el lenguaje ofensivo. ` +
+                `Al llegar a ${data.maxStrikes} no podrás escribir durante un tiempo.`
+            );
+        } else if (data?.status === 'muted' && data.mutedForMs > 0) {
+            // El servidor lo repite si intenta escribir estando silenciado: avisar una sola vez
+            if (!isMuted()) {
+                const seconds = Math.ceil(data.mutedForMs / 1000);
+                addSystemMessage(`No puedes escribir durante ${seconds} s por lenguaje ofensivo.`);
+            }
+            setMuted(data.mutedForMs, () => addSystemMessage('Ya puedes volver a escribir.'));
+        }
     });
 
     socket.on(EVENTS.USERS_LIST, (users) => {
