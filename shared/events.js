@@ -13,6 +13,8 @@
 //   USER_ACTIVITY   cliente → servidor   (sin datos)
 //   TYPING          cliente → servidor   boolean
 //                   servidor → otros     { user, isTyping }
+//   MODERATION      servidor → cliente   { status: 'warning', strikes, maxStrikes }
+//                                        { status: 'muted', mutedForMs }
 export const EVENTS = Object.freeze({
     JOIN: 'user connected',
     AUTH_SUCCESS: 'auth success',
@@ -22,5 +24,6 @@ export const EVENTS = Object.freeze({
     SYSTEM_MESSAGE: 'system message',
     USERS_LIST: 'users list',
     USER_ACTIVITY: 'user activity',
-    TYPING: 'typing'
+    TYPING: 'typing',
+    MODERATION: 'moderation'
 });
